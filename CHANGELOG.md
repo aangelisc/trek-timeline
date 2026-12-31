@@ -7,7 +7,6 @@
 
 * **costs:** divide by TREK's frozen exchange rate instead of multiplying ([#21](https://github.com/aangelisc/trek-timeline/issues/21)) ([b837485](https://github.com/aangelisc/trek-timeline/commit/b83748533c0bdfc9f87b48a8de688caab81c3b00))
 * inline assets for sandboxed plugin frame ([da7b919](https://github.com/aangelisc/trek-timeline/commit/da7b919c95b4445149a05606843e643c0bb05508))
-* inline assets for sandboxed plugin frame ([da7b919](https://github.com/aangelisc/trek-timeline/commit/da7b919c95b4445149a05606843e643c0bb05508))
 
 ## [0.2.0](https://github.com/aangelisc/trek-timeline/compare/v0.1.2...v0.2.0) (2026-10-20)
 
