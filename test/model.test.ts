@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildModel, costInTripCurrency } from '../src/server/model/index.ts';
+import { round2 } from '../src/server/model/costs.ts';
 import { tripFixture } from './fixtures/trip.ts';
 import type { PlaceItem } from '../src/shared/types.ts';
 
@@ -114,7 +115,8 @@ test('costs total in trip currency, by category and by day', () => {
 test('a foreign expense is divided by its frozen rate (item units per trip unit)', () => {
   // TREK stores ¥112,190 on a EUR trip with exchange_rate 180.66 and counts it as €621.
   const item = { id: 1, total_price: 112190, currency: 'JPY', exchange_rate: 180.66 };
-  close(costInTripCurrency(item, 'EUR'), 621);
+  // Rounded the way the model rounds every total, rather than to a bare tolerance.
+  assert.equal(round2(costInTripCurrency(item, 'EUR')), 621);
   assert.equal(costInTripCurrency({ ...item, exchange_rate: null }, 'EUR'), 112190);
   assert.equal(costInTripCurrency({ ...item, currency: 'EUR' }, 'EUR'), 112190);
 });

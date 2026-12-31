@@ -1,5 +1,6 @@
-// Trek Timeline page. Bundled into one classic script (client/app.js): the frame is
-// sandboxed at an opaque origin and reaches TREK only through window.trek.
+// Trek Timeline page. Bundled into one classic script, inlined into client/index.html:
+// the frame is sandboxed at an opaque origin, where ES modules don't load and a separate
+// file may be refused, and it reaches TREK only through window.trek.
 //   state.ts    page state and shared constants     dom.ts     h() and formatting
 //   data.ts     routes, live refresh, runOp          view/      render() and its parts
 //   drag/       pointer and keyboard moves           lib.ts     pure helpers (tested in node)

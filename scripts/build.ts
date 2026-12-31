@@ -24,22 +24,35 @@ function writeServerPackage(): void {
   fs.writeFileSync(at('server', 'package.json'), '{ "type": "commonjs" }\n');
 }
 
-function writeClientPage(): void {
+/**
+ * A `</script` or `</style` inside the text would end the tag early. Both can only occur
+ * in a string, comment or regex here, where the backslash is an identity escape and so
+ * leaves the code's meaning alone.
+ */
+const escapeForInline = (text: string) => text.replace(/<\/(script|style)/gi, '<\\/$1');
+
+/** The page TREK loads: src/client/index.html with the CSS and the bundle inlined. */
+function writeClientPage(js: string): void {
   const html = fs.readFileSync(at('src', 'client', 'index.html'), 'utf8');
   const css = fs.readFileSync(at('src', 'client', 'styles.css'), 'utf8');
-  const js = fs.readFileSync(at('client', 'app.js'), 'utf8');
   const styleTag = '<link rel="stylesheet" href="./styles.css" />';
   const scriptTag = '<script src="./app.js"></script>';
   if (!html.includes(styleTag) || !html.includes(scriptTag)) {
     throw new Error('Client asset tags not found in index.html');
   }
-  if (/<\/style/i.test(css) || /<\/script/i.test(js)) {
-    throw new Error('Client assets contain an HTML closing tag');
-  }
   fs.writeFileSync(
     at('client', 'index.html'),
-    html.replace(styleTag, () => `<style>\n${css}\n</style>`).replace(scriptTag, () => `<script>\n${js}\n</script>`),
+    html
+      .replace(styleTag, () => `<style>\n${escapeForInline(css)}\n</style>`)
+      .replace(scriptTag, () => `<script>\n${escapeForInline(js)}\n</script>`),
   );
+}
+
+/** The bundle esbuild held in memory, as text. */
+function bundledJs(result: esbuild.BuildResult): string {
+  const file = result.outputFiles?.[0];
+  if (!file) throw new Error('esbuild produced no client bundle');
+  return file.text;
 }
 
 const server: esbuild.BuildOptions = {
@@ -62,6 +75,9 @@ const client: esbuild.BuildOptions = {
   platform: 'browser',
   format: 'iife',
   target: 'es2020',
+  // Kept in memory and inlined into index.html: a separate app.js would ship a second,
+  // unreferenced copy of the bundle, and the frame could not fetch it anyway.
+  write: false,
   logLevel: 'warning',
 };
 
@@ -74,17 +90,20 @@ function clean(): void {
 
 export async function build(): Promise<void> {
   clean();
-  await Promise.all([esbuild.build(server), esbuild.build(client)]);
+  const [, clientResult] = await Promise.all([esbuild.build(server), esbuild.build(client)]);
   writeServerPackage();
-  writeClientPage();
+  writeClientPage(bundledJs(clientResult));
 }
 
 /** Build, then keep rebuilding on change. Resolves once the first build is done. */
 export async function watch(): Promise<() => Promise<void>> {
   clean();
   writeServerPackage();
-  const copyOnChange = fs.watch(at('src', 'client'), (_e, f) => {
-    if (f && STATIC.includes(f) && fs.existsSync(at('client', 'app.js'))) writeClientPage();
+  // The last bundle esbuild handed us. An HTML or CSS change rewrites the page from it,
+  // so a rebuild in flight can never be inlined half-written.
+  let js: string | null = null;
+  const pageOnChange = fs.watch(at('src', 'client'), (_e, f) => {
+    if (f && STATIC.includes(f) && js !== null) writeClientPage(js);
   });
   const ctxs = await Promise.all([
     esbuild.context(server),
@@ -95,7 +114,9 @@ export async function watch(): Promise<() => Promise<void>> {
           name: 'inline-page',
           setup: (b) => {
             b.onEnd((result) => {
-              if (!result.errors.length) writeClientPage();
+              if (result.errors.length) return;
+              js = bundledJs(result);
+              writeClientPage(js);
             });
           },
         },
@@ -105,7 +126,7 @@ export async function watch(): Promise<() => Promise<void>> {
   await Promise.all(ctxs.map((c) => c.rebuild()));
   await Promise.all(ctxs.map((c) => c.watch()));
   return async () => {
-    copyOnChange.close();
+    pageOnChange.close();
     await Promise.all(ctxs.map((c) => c.dispose()));
   };
 }
